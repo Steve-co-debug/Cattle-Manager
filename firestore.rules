@@ -1,0 +1,113 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Rule 1)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Helper functions
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // Farms Collection Rules
+    match /farms/{farmId} {
+      allow read: if isSignedIn() && isValidId(farmId);
+      allow create: if isSignedIn() && isValidId(farmId)
+        && incoming().id == farmId
+        && incoming().name is string && incoming().name.size() <= 100
+        && incoming().location is string && incoming().location.size() <= 150
+        && incoming().ownerId is string && incoming().ownerId.size() <= 128
+        && incoming().currency is string && incoming().currency.size() <= 10
+        && incoming().weightUnit in ['kg', 'lbs']
+        && incoming().dateFormat in ['YYYY-MM-DD', 'MM/DD/YYYY', 'DD/MM/YYYY'];
+      allow update: if isSignedIn() && isValidId(farmId)
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().name is string && incoming().name.size() <= 100
+        && incoming().location is string && incoming().location.size() <= 150
+        && incoming().currency is string && incoming().currency.size() <= 10
+        && incoming().weightUnit in ['kg', 'lbs']
+        && incoming().dateFormat in ['YYYY-MM-DD', 'MM/DD/YYYY', 'DD/MM/YYYY'];
+      allow delete: if false; // System configs must not be deleted via clients
+    }
+
+    // Cattle Herd Registry Collection Rules
+    match /cattle/{cattleId} {
+      allow read: if isSignedIn() && isValidId(cattleId);
+      allow create: if isSignedIn() && isValidId(cattleId)
+        && incoming().id == cattleId
+        && incoming().name is string && incoming().name.size() <= 100
+        && incoming().tagNo is string && incoming().tagNo.size() <= 40
+        && incoming().color is string && incoming().color.size() <= 80
+        && incoming().type in ['Cow', 'Bull', 'Heifer', 'Calf', 'Steer']
+        && incoming().dob is string && incoming().dob.size() <= 20
+        && incoming().healthStatus in ['Healthy', 'Sick', 'Pregnancy Check', 'In Treatment', 'Isolated']
+        && incoming().farmId is string && incoming().farmId.size() <= 128;
+      allow update: if isSignedIn() && isValidId(cattleId)
+        && incoming().id == existing().id
+        && incoming().farmId == existing().farmId
+        && incoming().name is string && incoming().name.size() <= 100
+        && incoming().tagNo is string && incoming().tagNo.size() <= 40
+        && incoming().color is string && incoming().color.size() <= 80
+        && incoming().type in ['Cow', 'Bull', 'Heifer', 'Calf', 'Steer']
+        && incoming().dob is string && incoming().dob.size() <= 20
+        && incoming().healthStatus in ['Healthy', 'Sick', 'Pregnancy Check', 'In Treatment', 'Isolated']
+        && incoming().farmId is string && incoming().farmId.size() <= 128;
+      allow delete: if isSignedIn() && isValidId(cattleId);
+    }
+
+    // Transactions Ledger Collection Rules
+    match /transactions/{transactionId} {
+      allow read: if isSignedIn() && isValidId(transactionId);
+      allow create: if isSignedIn() && isValidId(transactionId)
+        && incoming().id == transactionId
+        && incoming().type in ['sale', 'purchase', 'salary']
+        && incoming().amount is number
+        && incoming().date is string && incoming().date.size() <= 20
+        && incoming().description is string && incoming().description.size() <= 250
+        && incoming().farmId is string && incoming().farmId.size() <= 128;
+      allow update: if isSignedIn() && isValidId(transactionId)
+        && incoming().id == existing().id
+        && incoming().farmId == existing().farmId
+        && incoming().type in ['sale', 'purchase', 'salary']
+        && incoming().amount is number
+        && incoming().date is string && incoming().date.size() <= 20
+        && incoming().description is string && incoming().description.size() <= 250
+        && incoming().farmId is string && incoming().farmId.size() <= 128;
+      allow delete: if isSignedIn() && isValidId(transactionId);
+    }
+
+    // Collaborators Collection Rules
+    match /collaborators/{collaboratorId} {
+      allow read: if isSignedIn() && isValidId(collaboratorId);
+      allow create: if isSignedIn() && isValidId(collaboratorId)
+        && incoming().id == collaboratorId
+        && incoming().email is string && incoming().email.size() <= 100
+        && incoming().name is string && incoming().name.size() <= 100
+        && incoming().role in ['admin', 'collaborator']
+        && incoming().farmId is string && incoming().farmId.size() <= 128;
+      allow update: if isSignedIn() && isValidId(collaboratorId)
+        && incoming().id == existing().id
+        && incoming().farmId == existing().farmId
+        && incoming().email == existing().email
+        && incoming().name is string && incoming().name.size() <= 100
+        && incoming().role in ['admin', 'collaborator'];
+      allow delete: if isSignedIn() && isValidId(collaboratorId);
+    }
+  }
+}

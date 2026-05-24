@@ -1,0 +1,91 @@
+{
+  "entities": {
+    "Cattle": {
+      "title": "Cattle",
+      "description": "An individual animal in the herd",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique identifier of the cattle" },
+        "name": { "type": "string", "description": "Name of the cattle" },
+        "tagNo": { "type": "string", "description": "Tag number/ear tag of the cattle" },
+        "color": { "type": "string", "description": "Color and markings" },
+        "type": { "type": "string", "enum": ["Cow", "Bull", "Heifer", "Calf", "Steer"] },
+        "dob": { "type": "string", "format": "date", "description": "Date of birth in YYYY-MM-DD" },
+        "motherTag": { "type": "string", "description": "Tag number of the mother" },
+        "offspringTags": { "type": "array", "description": "Tag numbers of offspring" },
+        "healthStatus": { "type": "string", "enum": ["Healthy", "Sick", "Pregnancy Check", "In Treatment", "Isolated"] },
+        "notes": { "type": "string", "description": "Any health notes or general observations" },
+        "imageUrl": { "type": "string", "description": "URL to the animal's photo" },
+        "from": { "type": "string", "description": "Acquisition or origin source (e.g. Homebred, Auction)" },
+        "brand": { "type": "string", "description": "Brand/mark symbol designating ownership" },
+        "farmId": { "type": "string", "description": "Reference to the associated farm" },
+        "lastUpdated": { "type": "string", "format": "date-time", "description": "Timestamp of last modification" }
+      },
+      "required": ["id", "name", "tagNo", "color", "type", "dob", "offspringTags", "healthStatus", "farmId", "lastUpdated"]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "Financial ledger entry for sales, purchases, or salaries",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique identifier of the transaction" },
+        "type": { "type": "string", "enum": ["sale", "purchase", "salary"] },
+        "amount": { "type": "number", "description": "Transaction value amount" },
+        "date": { "type": "string", "format": "date", "description": "Transaction date in YYYY-MM-DD" },
+        "description": { "type": "string", "description": "Description of the transaction" },
+        "animalTag": { "type": "string", "description": "Optional tag profile of cattle associated with the transaction" },
+        "memberEmail": { "type": "string", "description": "Optional staff email linked if role payment" },
+        "farmId": { "type": "string", "description": "Reference to the associated farm" },
+        "lastUpdated": { "type": "string", "format": "date-time", "description": "Timestamp of last modification" }
+      },
+      "required": ["id", "type", "amount", "date", "description", "farmId", "lastUpdated"]
+    },
+    "Farm": {
+      "title": "Farm",
+      "description": "Config and identifiers of the ranch setup",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique identifier of the farm" },
+        "name": { "type": "string", "description": "Display name of the ranch/farm" },
+        "location": { "type": "string", "description": "Geographical location" },
+        "ownerId": { "type": "string", "description": "User identifier who is owner/creator of the farm" },
+        "currency": { "type": "string", "description": "Standard sign for local pricing (e.g., $)" },
+        "weightUnit": { "type": "string", "enum": ["kg", "lbs"] },
+        "dateFormat": { "type": "string", "enum": ["YYYY-MM-DD", "MM/DD/YYYY", "DD/MM/YYYY"] }
+      },
+      "required": ["id", "name", "location", "ownerId", "currency", "weightUnit", "dateFormat"]
+    },
+    "Collaborator": {
+      "title": "Collaborator",
+      "description": "Farm team staff or collaborative worker",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique identifier of the collaborator" },
+        "email": { "type": "string", "description": "Authorized login email" },
+        "name": { "type": "string", "description": "Display name of the member" },
+        "role": { "type": "string", "enum": ["admin", "collaborator"] },
+        "farmId": { "type": "string", "description": "Reference to the associated farm" },
+        "joinedAt": { "type": "string", "format": "date-time", "description": "Timestamp of joining the team" }
+      },
+      "required": ["id", "email", "name", "role", "farmId", "joinedAt"]
+    }
+  },
+  "firestore": {
+    "/farms/{farmId}": {
+      "schema": "Farm",
+      "description": "Profile and metadata config of the farm"
+    },
+    "/cattle/{cattleId}": {
+      "schema": "Cattle",
+      "description": "Individual animal profiles in the herd registry"
+    },
+    "/transactions/{transactionId}": {
+      "schema": "Transaction",
+      "description": "Ranch physical sales or staff expenses journal logs"
+    },
+    "/collaborators/{collaboratorId}": {
+      "schema": "Collaborator",
+      "description": "Access privileges of standard cow handlers or veterinarians"
+    }
+  }
+}

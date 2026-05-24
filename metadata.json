@@ -1,0 +1,10 @@
+{
+  "name": "Cattle Manager",
+  "description": "A comprehensive cattle management web application designed for livestock tracking, health & breeding records, farm expenses, and role-based multi-user collaboration with offline sync support.",
+  "requestFramePermissions": [
+    "camera"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

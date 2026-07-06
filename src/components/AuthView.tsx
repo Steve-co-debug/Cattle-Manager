@@ -2,12 +2,14 @@ import { useState, FormEvent } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Mail, Lock, User, ArrowRight, AlertCircle, Sparkles } from 'lucide-react';
 import { isFirebaseActive, auth } from '../lib/firebase';
+import { buildCollaboratorFromFirebaseUser } from '../lib/authProfile';
 import { 
   signInWithEmailAndPassword, 
   createUserWithEmailAndPassword, 
   signInWithPopup, 
   GoogleAuthProvider,
-  updateProfile
+  updateProfile,
+  User as FirebaseUser
 } from 'firebase/auth';
 import { Collaborator } from '../types';
 
@@ -23,6 +25,15 @@ export default function AuthView({ onLoginSuccess }: AuthViewProps) {
   const [errorText, setErrorText] = useState('');
   const [infoText, setInfoText] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+
+  const completeFirebaseLogin = (firebaseUser: FirebaseUser, nameOverride?: string) => {
+    onLoginSuccess(
+      buildCollaboratorFromFirebaseUser(firebaseUser, {
+        name: nameOverride || firebaseUser.displayName || undefined,
+        email: firebaseUser.email?.trim().toLowerCase() || email.trim().toLowerCase(),
+      })
+    );
+  };
 
   // Helper to validate email format
   const validateEmail = (val: string) => {
@@ -62,29 +73,13 @@ export default function AuthView({ onLoginSuccess }: AuthViewProps) {
             await updateProfile(userCredential.user, {
               displayName: fullName.trim()
             });
-            const collab: Collaborator = {
-              id: userCredential.user.uid,
-              email: userCredential.user.email || email,
-              name: fullName.trim(),
-              role: 'admin',
-              farmId: 'farm-707',
-              joinedAt: new Date().toISOString()
-            };
-            onLoginSuccess(collab);
+            completeFirebaseLogin(userCredential.user, fullName.trim());
           }
         } else {
           // Firebase Manual Signin
           const userCredential = await signInWithEmailAndPassword(auth, email, password);
           if (userCredential.user) {
-            const collab: Collaborator = {
-              id: userCredential.user.uid,
-              email: userCredential.user.email || email,
-              name: userCredential.user.displayName || email.split('@')[0],
-              role: 'admin',
-              farmId: 'farm-707',
-              joinedAt: userCredential.user.metadata.creationTime || new Date().toISOString()
-            };
-            onLoginSuccess(collab);
+            completeFirebaseLogin(userCredential.user);
           }
         }
       } catch (err: any) {
@@ -132,15 +127,7 @@ export default function AuthView({ onLoginSuccess }: AuthViewProps) {
         const provider = new GoogleAuthProvider();
         const result = await signInWithPopup(auth, provider);
         if (result.user) {
-          const collab: Collaborator = {
-            id: result.user.uid,
-            email: result.user.email || "",
-            name: result.user.displayName || "Google User",
-            role: 'admin',
-            farmId: 'farm-707',
-            joinedAt: result.user.metadata.creationTime || new Date().toISOString()
-          };
-          onLoginSuccess(collab);
+          completeFirebaseLogin(result.user);
         }
       } catch (err: any) {
         console.error('Google Auth Popup Error:', err);
@@ -169,7 +156,7 @@ export default function AuthView({ onLoginSuccess }: AuthViewProps) {
   const handleOfflineLocalSignIn = () => {
     const demoCollab: Collaborator = {
       id: 'demo-guest',
-      email: 'R2420402@students.uz.ac.zw',
+      email: 'example@gmail.com',
       name: 'Caleb Chidakwa',
       role: 'admin',
       farmId: 'farm-707',
@@ -269,7 +256,7 @@ export default function AuthView({ onLoginSuccess }: AuthViewProps) {
               <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" />
               <input
                 type="email"
-                placeholder="R2420402@students.uz.ac.zw"
+                placeholder="example@gmail.com"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 className="w-full bg-slate-900/60 border border-slate-800 focus:border-emerald-500/50 rounded-xl py-2.5 pl-10 pr-4 text-sm text-slate-100 placeholder-slate-500 focus:outline-none transition-all"

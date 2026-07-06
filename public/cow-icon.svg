@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Cow icon">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#16a34a" />
+      <stop offset="100%" stop-color="#0f766e" />
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)" />
+  <circle cx="256" cy="276" r="116" fill="#fff7ed" />
+  <path d="M154 218c-28 0-56-24-60-55-2-17 8-31 26-31 23 0 56 25 71 58l-37 28Z" fill="#fff7ed" />
+  <path d="M358 218c28 0 56-24 60-55 2-17-8-31-26-31-23 0-56 25-71 58l37 28Z" fill="#fff7ed" />
+  <path d="M196 186c-18-24-48-39-77-39 8 32 37 59 68 69" fill="#0f172a" opacity=".18" />
+  <path d="M316 186c18-24 48-39 77-39-8 32-37 59-68 69" fill="#0f172a" opacity=".18" />
+  <path d="M174 294c0-62 36-110 82-110s82 48 82 110c0 34-18 63-46 80-10 6-21 9-36 9s-26-3-36-9c-28-17-46-46-46-80Z" fill="#0f172a" opacity=".1" />
+  <ellipse cx="216" cy="262" rx="28" ry="32" fill="#0f172a" opacity=".88" />
+  <ellipse cx="296" cy="262" rx="28" ry="32" fill="#0f172a" opacity=".88" />
+  <ellipse cx="216" cy="268" rx="10" ry="12" fill="#fff" opacity=".9" />
+  <ellipse cx="296" cy="268" rx="10" ry="12" fill="#fff" opacity=".9" />
+  <path d="M232 314c8 7 40 7 48 0" fill="none" stroke="#0f172a" stroke-width="14" stroke-linecap="round" />
+  <ellipse cx="246" cy="324" rx="12" ry="9" fill="#f8c8aa" />
+  <ellipse cx="266" cy="324" rx="12" ry="9" fill="#f8c8aa" />
+  <path d="M207 206c-9-18-24-31-41-39" fill="none" stroke="#0f172a" stroke-width="12" stroke-linecap="round" opacity=".85" />
+  <path d="M305 206c9-18 24-31 41-39" fill="none" stroke="#0f172a" stroke-width="12" stroke-linecap="round" opacity=".85" />
+</svg>

@@ -11,6 +11,11 @@ import AuthView from './components/AuthView';
 import { Cattle, Transaction, Collaborator, Farm, SyncQueueItem } from './types';
 import { LocalDbService } from './lib/localDb';
 import { isFirebaseActive, auth, db } from './lib/firebase';
+import {
+  buildCollaboratorFromFirebaseUser,
+  DEFAULT_FARM_ID,
+  resolveCollaboratorForUser,
+} from './lib/authProfile';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
 import { 
   collection, 
@@ -20,10 +25,11 @@ import {
   doc, 
   setDoc, 
   deleteDoc, 
-  getDoc 
 } from 'firebase/firestore';
 
 export default function App() {
+  const [isAuthResolving, setIsAuthResolving] = useState<boolean>(isFirebaseActive && !!auth);
+
   // Navigation Routing State
   const [currentTab, setCurrentTab] = useState<string>('dashboard');
   const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(false);
@@ -33,7 +39,7 @@ export default function App() {
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [collaborators, setCollaborators] = useState<Collaborator[]>([]);
   const [farm, setFarm] = useState<Farm>({
-    id: "farm-707",
+    id: DEFAULT_FARM_ID,
     name: "Green Valley Ranch",
     location: "Midlands, Zimbabwe",
     ownerId: "admin-1",
@@ -67,14 +73,6 @@ export default function App() {
 
   // Load database files on mount
   useEffect(() => {
-    // Read from Indexed/LocalStorage via LocalDbService
-    setCattle(LocalDbService.getCattle());
-    setTransactions(LocalDbService.getTransactions());
-    setCollaborators(LocalDbService.getCollaborators());
-    setFarm(LocalDbService.getFarm());
-    setSyncQueue(LocalDbService.getSyncQueue());
-    setLastSynced(LocalDbService.getLastSynced());
-
     // Pull Simulated Online status from session memory
     const cachedNetwork = sessionStorage.getItem('cm_network_status');
     if (cachedNetwork === 'offline') {
@@ -84,60 +82,29 @@ export default function App() {
       sessionStorage.setItem('cm_network_status', 'online');
     }
 
+    // Only preload browser storage when Firestore is unavailable or the app is explicitly offline.
+    if (!isFirebaseActive || cachedNetwork === 'offline') {
+      setCattle(LocalDbService.getCattle());
+      setTransactions(LocalDbService.getTransactions());
+      setCollaborators(LocalDbService.getCollaborators());
+      setFarm(LocalDbService.getFarm());
+      setSyncQueue(LocalDbService.getSyncQueue());
+      setLastSynced(LocalDbService.getLastSynced());
+    }
+
     // Connect real Firebase authentication state changes
     if (isFirebaseActive && auth) {
       const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
         if (firebaseUser) {
+          let collab = buildCollaboratorFromFirebaseUser(firebaseUser);
           try {
-            // Fetch real collaborator data if exists, otherwise seed
-            const collabRef = doc(db, 'collaborators', firebaseUser.uid);
-            const collabSnap = await getDoc(collabRef);
-            let collab: Collaborator;
-            if (collabSnap.exists()) {
-              collab = collabSnap.data() as Collaborator;
-            } else {
-              collab = {
-                id: firebaseUser.uid,
-                email: firebaseUser.email || "",
-                name: firebaseUser.displayName || firebaseUser.email?.split('@')[0] || "Staff Member",
-                role: "admin",
-                farmId: "farm-707",
-                joinedAt: firebaseUser.metadata.creationTime || new Date().toISOString()
-              };
-              await setDoc(collabRef, collab);
-            }
-
-            // Seed farm if not exists
-            const farmRef = doc(db, 'farms', collab.farmId);
-            const farmSnap = await getDoc(farmRef);
-            if (!farmSnap.exists()) {
-              const seedFarm: Farm = {
-                id: collab.farmId,
-                name: "Green Valley Ranch",
-                location: "Midlands, Zimbabwe",
-                ownerId: firebaseUser.uid,
-                currency: "$",
-                weightUnit: "kg",
-                dateFormat: "YYYY-MM-DD"
-              };
-              await setDoc(farmRef, seedFarm);
-            }
-
-            setCurrentUser(collab);
-            localStorage.setItem('cm_auth_user', JSON.stringify(collab));
+            collab = await resolveCollaboratorForUser(firebaseUser);
           } catch (error) {
-            console.error("Error signing in / seeding user:", error);
-            const collab: Collaborator = {
-              id: firebaseUser.uid,
-              email: firebaseUser.email || "",
-              name: firebaseUser.displayName || firebaseUser.email?.split('@')[0] || "Staff Member",
-              role: "admin",
-              farmId: "farm-707",
-              joinedAt: firebaseUser.metadata.creationTime || new Date().toISOString()
-            };
-            setCurrentUser(collab);
-            localStorage.setItem('cm_auth_user', JSON.stringify(collab));
+            console.error('Error resolving collaborator profile, using auth fallback:', error);
           }
+
+          setCurrentUser(collab);
+          localStorage.setItem('cm_auth_user', JSON.stringify(collab));
         } else {
           // If signed out from Google/Firebase, clear local cache too (unless it's a simulated offline user)
           const loggedUser = localStorage.getItem('cm_auth_user');
@@ -154,17 +121,20 @@ export default function App() {
             }
           }
         }
+        setIsAuthResolving(false);
       });
       return () => unsubscribe();
     }
+    setIsAuthResolving(false);
   }, []);
 
   // Real-time Firestore subscriptions
   useEffect(() => {
-    if (!isFirebaseActive || !db || !currentUser || !farm?.id || !isOnline) return;
+    const activeFarmId = currentUser?.farmId || farm?.id;
+    if (!isFirebaseActive || !db || !currentUser || !activeFarmId || !isOnline) return;
 
     // 1. Listen to Farm
-    const farmRef = doc(db, 'farms', farm.id);
+    const farmRef = doc(db, 'farms', activeFarmId);
     const unsubscribeFarm = onSnapshot(farmRef, (snapshot) => {
       if (snapshot.exists()) {
         setFarm(snapshot.data() as Farm);
@@ -172,27 +142,24 @@ export default function App() {
     });
 
     // 2. Listen to Cattle
-    const cattleQuery = query(collection(db, 'cattle'), where('farmId', '==', farm.id));
+    const cattleQuery = query(collection(db, 'cattle'), where('farmId', '==', activeFarmId));
     const unsubscribeCattle = onSnapshot(cattleQuery, (snapshot) => {
       const list = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Cattle));
       setCattle(list);
-      localStorage.setItem('cm_cattle', JSON.stringify(list));
     }, (err) => console.error("Cattle subscription error:", err));
 
     // 3. Listen to Transactions
-    const transQuery = query(collection(db, 'transactions'), where('farmId', '==', farm.id));
+    const transQuery = query(collection(db, 'transactions'), where('farmId', '==', activeFarmId));
     const unsubscribeTrans = onSnapshot(transQuery, (snapshot) => {
       const list = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Transaction));
       setTransactions(list);
-      localStorage.setItem('cm_transactions', JSON.stringify(list));
     }, (err) => console.error("Transactions subscription error:", err));
 
     // 4. Listen to Collaborators
-    const collabQuery = query(collection(db, 'collaborators'), where('farmId', '==', farm.id));
+    const collabQuery = query(collection(db, 'collaborators'), where('farmId', '==', activeFarmId));
     const unsubscribeCollab = onSnapshot(collabQuery, (snapshot) => {
       const list = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Collaborator));
       setCollaborators(list);
-      localStorage.setItem('cm_collaborators', JSON.stringify(list));
     }, (err) => console.error("Collaborators subscription error:", err));
 
     return () => {
@@ -201,7 +168,7 @@ export default function App() {
       unsubscribeTrans();
       unsubscribeCollab();
     };
-  }, [currentUser?.id, farm?.id, isOnline]);
+  }, [currentUser?.id, currentUser?.farmId, isOnline]);
 
   // Sync actions reconciliations (Enforce records appear instantly)
   const refreshDbState = () => {
@@ -257,6 +224,9 @@ export default function App() {
 
   // --- Cattle Directory Operations ---
   const handleSaveCattle = async (animal: Cattle) => {
+    const activeFarmId = currentUser?.farmId || farm.id;
+    animal.farmId = activeFarmId;
+
     if (isFirebaseActive && db && isOnline) {
       try {
         animal.lastUpdated = new Date().toISOString();
@@ -292,6 +262,16 @@ export default function App() {
         const docRef = doc(db, 'cattle', animal.id);
         const cleanData = JSON.parse(JSON.stringify(animal));
         await setDoc(docRef, cleanData);
+        setCattle((prev) => {
+          const nextList = [...prev];
+          const index = nextList.findIndex((item) => item.id === animal.id);
+          if (index === -1) {
+            nextList.push(animal);
+          } else {
+            nextList[index] = animal;
+          }
+          return nextList;
+        });
       } catch (error) {
         console.error("Error saving cattle to Firestore:", error);
       }
@@ -333,6 +313,7 @@ export default function App() {
 
         const docRef = doc(db, 'cattle', id);
         await deleteDoc(docRef);
+        setCattle((prev) => prev.filter((item) => item.id !== id));
       } catch (error) {
         console.error("Error deleting cattle from Firestore:", error);
       }
@@ -346,12 +327,25 @@ export default function App() {
 
   // --- Transactions Operations ---
   const handleSaveTransaction = async (tx: Transaction) => {
+    const activeFarmId = currentUser?.farmId || farm.id;
+    tx.farmId = activeFarmId;
+
     if (isFirebaseActive && db && isOnline) {
       try {
         tx.lastUpdated = new Date().toISOString();
         const docRef = doc(db, 'transactions', tx.id);
         const cleanData = JSON.parse(JSON.stringify(tx));
         await setDoc(docRef, cleanData);
+        setTransactions((prev) => {
+          const nextList = [...prev];
+          const index = nextList.findIndex((item) => item.id === tx.id);
+          if (index === -1) {
+            nextList.push(tx);
+          } else {
+            nextList[index] = tx;
+          }
+          return nextList;
+        });
       } catch (error) {
         console.error("Error saving transaction to Firestore:", error);
       }
@@ -368,6 +362,7 @@ export default function App() {
       try {
         const docRef = doc(db, 'transactions', id);
         await deleteDoc(docRef);
+        setTransactions((prev) => prev.filter((item) => item.id !== id));
       } catch (error) {
         console.error("Error deleting transaction from Firestore:", error);
       }
@@ -386,6 +381,7 @@ export default function App() {
         const docRef = doc(db, 'farms', updatedFarm.id);
         const cleanData = JSON.parse(JSON.stringify(updatedFarm));
         await setDoc(docRef, cleanData);
+        setFarm(updatedFarm);
       } catch (error) {
         console.error("Error updating farm in Firestore:", error);
       }
@@ -399,16 +395,32 @@ export default function App() {
 
   // --- Staff Collaboration Panel Operations ---
   const handleAddCollaborator = async (staff: Collaborator) => {
+    const activeFarmId = currentUser?.farmId || farm.id;
+    const collaboratorToSave: Collaborator = {
+      ...staff,
+      farmId: activeFarmId
+    };
+
     if (isFirebaseActive && db && isOnline) {
       try {
-        const docRef = doc(db, 'collaborators', staff.id);
-        const cleanData = JSON.parse(JSON.stringify(staff));
+        const docRef = doc(db, 'collaborators', collaboratorToSave.id);
+        const cleanData = JSON.parse(JSON.stringify(collaboratorToSave));
         await setDoc(docRef, cleanData);
+        setCollaborators((prev) => {
+          const nextList = [...prev];
+          const index = nextList.findIndex((item) => item.id === collaboratorToSave.id || item.email.toLowerCase() === collaboratorToSave.email.toLowerCase());
+          if (index === -1) {
+            nextList.push(collaboratorToSave);
+          } else {
+            nextList[index] = collaboratorToSave;
+          }
+          return nextList;
+        });
       } catch (error) {
         console.error("Error adding collaborator to Firestore:", error);
       }
     } else {
-      const updated = LocalDbService.saveCollaborator(staff);
+      const updated = LocalDbService.saveCollaborator(collaboratorToSave);
       setCollaborators(updated);
       setSyncQueue(LocalDbService.getSyncQueue());
       setLastSynced(LocalDbService.getLastSynced());
@@ -420,6 +432,7 @@ export default function App() {
       try {
         const docRef = doc(db, 'collaborators', id);
         await deleteDoc(docRef);
+        setCollaborators((prev) => prev.filter((item) => item.id !== id));
       } catch (error) {
         console.error("Error deleting collaborator from Firestore:", error);
       }
@@ -452,6 +465,14 @@ export default function App() {
       }
     }
   };
+
+  if (isAuthResolving) {
+    return (
+      <div className="min-h-screen bg-[#070b14] flex items-center justify-center text-slate-300 text-sm">
+        Connecting to farm workspace...
+      </div>
+    );
+  }
 
   if (!currentUser) {
     return <AuthView onLoginSuccess={handleLoginSuccess} />;

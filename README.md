@@ -18,3 +18,18 @@ View your app in AI Studio: https://ai.studio/apps/a800d036-49fd-4e1b-b8f9-8dc80
 2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
 3. Run the app:
    `npm run dev`
+
+## Deploy to Firebase Hosting
+
+Prerequisites:
+- Firebase project is already configured in [.firebaserc](.firebaserc)
+- Firebase Hosting config points to `dist` in [firebase.json](firebase.json)
+
+1. Login to Firebase CLI:
+   `npx firebase-tools login`
+2. Build and deploy hosting:
+   `npm run deploy:hosting`
+
+This will:
+- run `vite build`
+- deploy the `dist` folder to Firebase Hosting
